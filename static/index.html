@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dental Tooth Segmentation</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f7f8fa;
+    --surface-2: #eef0f3;
+    --border: #d9dde3;
+    --border-strong: #c2c8d0;
+    --text: #1c2128;
+    --text-2: #3b424b;
+    --muted: #6a7280;
+    --accent: #2563a8;
+    --accent-hover: #1f4f87;
+    --ok: #2f7d4f;
+    --warn: #b07105;
+    --err: #b3261e;
+
+    --molars: rgb(255, 0, 250);
+    --premolars: rgb(255, 0, 8);
+    --canines: rgb(0, 127, 255);
+    --incisors: rgb(42, 255, 0);
+    --filling: rgb(196, 201, 255);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                 "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); }
+  a:hover { color: var(--accent-hover); }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 28px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: var(--bg);
+  }
+  header .title h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  header .title p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .status-bar .field { display: flex; gap: 6px; align-items: center; }
+  .status-bar .label { color: var(--muted); }
+  .status-bar .value { font-variant-numeric: tabular-nums; }
+  .status-bar .value.ok   { color: var(--ok); }
+  .status-bar .value.warn { color: var(--warn); }
+  .status-bar .value.err  { color: var(--err); }
+
+  main {
+    padding: 24px 28px 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 24px;
+    max-width: 1400px;
+  }
+  @media (max-width: 980px) {
+    main { grid-template-columns: 1fr; }
+    header { padding: 16px 20px; }
+    main { padding: 18px 20px 48px; }
+  }
+
+  section.panel {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 18px 18px 16px;
+  }
+  section.panel > h2 {
+    margin: 0 0 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+
+  .drop {
+    border: 1.5px dashed var(--border-strong);
+    border-radius: 4px;
+    padding: 22px 16px;
+    text-align: center;
+    color: var(--text-2);
+    background: var(--surface);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .drop:hover, .drop.drag {
+    border-color: var(--accent);
+    background: #f0f5fb;
+  }
+  .drop p { margin: 0; font-size: 13px; color: var(--text-2); }
+  .drop p.hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .drop .browse-btn {
+    margin-top: 12px;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent-hover);
+    padding: 6px 14px;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .drop .browse-btn:hover { background: var(--accent-hover); }
+  .drop input[type="file"] {
+    position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0;
+  }
+
+  .preview-wrap {
+    margin-top: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    min-height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .preview-wrap img { display: block; max-width: 100%; max-height: 65vh; }
+  .preview-wrap .ph {
+    color: var(--muted); font-size: 12px; padding: 36px 16px; text-align: center;
+  }
+  .preview-wrap .dcm {
+    color: var(--text-2); font-size: 13px; padding: 28px 16px; text-align: center;
+  }
+  .preview-wrap .dcm small { color: var(--muted); }
+
+  .actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    align-items: center;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent-hover);
+    padding: 7px 16px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.primary:disabled {
+    background: #a8b3c0; border-color: #a8b3c0; cursor: not-allowed;
+  }
+  button.ghost {
+    background: var(--bg);
+    color: var(--text-2);
+    border: 1px solid var(--border-strong);
+    padding: 7px 12px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  button.ghost:hover { background: var(--surface); border-color: var(--text-2); }
+  .status {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  table.summary {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 14px;
+  }
+  table.summary th, table.summary td {
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    text-align: right;
+    background: var(--bg);
+  }
+  table.summary th {
+    background: var(--surface);
+    font-weight: 600;
+    color: var(--text-2);
+    text-align: right;
+    font-size: 12px;
+  }
+  table.summary th:first-child,
+  table.summary td:first-child { text-align: left; }
+  table.summary td.count { font-variant-numeric: tabular-nums; }
+  table.summary td .swatch {
+    display: inline-block; width: 10px; height: 10px;
+    margin-right: 8px; border-radius: 1px; border: 1px solid rgba(0,0,0,0.2);
+    vertical-align: -1px;
+  }
+
+  .annot-img {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    min-height: 240px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .annot-img img { max-width: 100%; max-height: 65vh; display: block; }
+  .annot-img .ph {
+    color: var(--muted); font-size: 12px; padding: 36px 16px; text-align: center;
+  }
+
+  .det-list {
+    margin-top: 14px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    max-height: 320px;
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  .det-list .row {
+    display: grid;
+    grid-template-columns: 14px 1fr 80px;
+    gap: 12px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+    font-size: 12.5px;
+    color: var(--text-2);
+  }
+  .det-list .row:last-child { border-bottom: 0; }
+  .det-list .row:nth-child(even) { background: var(--surface); }
+  .det-list .swatch {
+    width: 10px; height: 10px;
+    border-radius: 1px; border: 1px solid rgba(0,0,0,0.15);
+  }
+  .det-list .conf {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .det-list .empty {
+    color: var(--muted); padding: 14px; text-align: center; font-size: 12px;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .meta b { color: var(--text-2); font-weight: 600; }
+
+  .spinner {
+    width: 12px; height: 12px;
+    border: 2px solid var(--border-strong);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    display: inline-block;
+    vertical-align: -2px;
+    animation: spin 0.7s linear infinite;
+    margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    background: #fff;
+    color: var(--text);
+    padding: 9px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    font-size: 12.5px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+    max-width: 480px;
+  }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: var(--err); color: var(--err); }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 12px 28px;
+    color: var(--muted);
+    font-size: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    justify-content: space-between;
+  }
+  footer code {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 11.5px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Dental Tooth Segmentation</h1>
+    <p>U-Net++ &mdash; 2D X-rays, intraoral photos, and single-slice DICOM (.dcm)</p>
+  </div>
+  <div class="status-bar" aria-live="polite">
+    <span class="field">
+      <span class="label">Device:</span>
+      <span class="value" id="badge-device">&mdash;</span>
+    </span>
+    <span class="field">
+      <span class="label">Model:</span>
+      <span class="value" id="badge-model">&mdash;</span>
+    </span>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Upload</h2>
+
+    <div class="drop" id="drop">
+      <p><strong>Drop an image or DICOM file here.</strong></p>
+      <p class="hint">JPG, PNG, WEBP, or .dcm &mdash; up to ~25 MB.</p>
+      <button type="button" class="browse-btn" id="browse">Browse files</button>
+      <input
+        type="file"
+        id="file"
+        accept=".jpg,.jpeg,.png,.webp,.dcm,image/jpeg,image/png,image/webp,application/dicom"
+      />
+    </div>
+
+    <div class="preview-wrap" id="preview-wrap">
+      <div class="ph">No file selected.</div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="run" disabled>Analyze</button>
+      <button class="ghost" id="clear">Clear</button>
+      <span class="status" id="status"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Analysis</h2>
+
+    <table class="summary" id="summary-table">
+      <thead>
+        <tr>
+          <th scope="col">Class</th>
+          <th scope="col">Count</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="swatch" style="background: var(--molars)"></span>Molars</td>
+          <td class="count" data-k="Molars">&mdash;</td>
+        </tr>
+        <tr>
+          <td><span class="swatch" style="background: var(--premolars)"></span>Premolars</td>
+          <td class="count" data-k="Premolars">&mdash;</td>
+        </tr>
+        <tr>
+          <td><span class="swatch" style="background: var(--canines)"></span>Canines</td>
+          <td class="count" data-k="Canines">&mdash;</td>
+        </tr>
+        <tr>
+          <td><span class="swatch" style="background: var(--incisors)"></span>Incisors</td>
+          <td class="count" data-k="Incisors">&mdash;</td>
+        </tr>
+        <tr>
+          <td><span class="swatch" style="background: var(--filling)"></span>Fillings</td>
+          <td class="count" data-k="Fillings">&mdash;</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="annot-img" id="annot">
+      <div class="ph">Annotated image will appear here after analysis.</div>
+    </div>
+
+    <div class="det-list" id="det-list" style="display: none;"></div>
+
+    <div class="meta" id="meta"></div>
+  </section>
+</main>
+
+<footer>
+  <span>Local FastAPI server. Model checkpoint cached under <code>./models/</code>.</span>
+  <span>API endpoint: <code>POST /segment</code></span>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  const COLOR = {
+    Molars:    "rgb(255,0,250)",
+    Premolars: "rgb(255,0,8)",
+    Canines:   "rgb(0,127,255)",
+    Incisors:  "rgb(42,255,0)",
+    Filling:   "rgb(196,201,255)",
+  };
+
+  const $ = (s) => document.querySelector(s);
+  const drop = $("#drop");
+  const file = $("#file");
+  const browseBtn = $("#browse");
+  const previewWrap = $("#preview-wrap");
+  const runBtn = $("#run");
+  const clearBtn = $("#clear");
+  const statusEl = $("#status");
+  const annot = $("#annot");
+  const detList = $("#det-list");
+  const meta = $("#meta");
+  const toast = $("#toast");
+
+  let currentFile = null;
+
+  function showToast(msg, isErr) {
+    toast.textContent = msg;
+    toast.className = "toast show" + (isErr ? " err" : "");
+    setTimeout(() => toast.classList.remove("show"), 3500);
+  }
+
+  function setSummary(s) {
+    document.querySelectorAll("#summary-table .count").forEach((el) => {
+      const k = el.getAttribute("data-k");
+      el.textContent = (s && s[k] != null) ? s[k] : "\u2014";
+    });
+  }
+
+  function renderPreview(f) {
+    if (!f) {
+      previewWrap.innerHTML = '<div class="ph">No file selected.</div>';
+      return;
+    }
+    const name = (f.name || "").toLowerCase();
+    if (name.endsWith(".dcm") || name.endsWith(".dicom")) {
+      previewWrap.innerHTML =
+        '<div class="dcm">DICOM file selected: <strong>' + escapeHtml(f.name) + '</strong>' +
+        '<br><small>Preview will appear after analysis (the server windows the pixel data).</small></div>';
+      return;
+    }
+    const url = URL.createObjectURL(f);
+    previewWrap.innerHTML = "";
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "Selected image preview";
+    img.onload = () => URL.revokeObjectURL(url);
+    previewWrap.appendChild(img);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[c]);
+  }
+
+  function setFile(f) {
+    if (!f) return;
+    currentFile = f;
+    runBtn.disabled = false;
+    statusEl.textContent =
+      "Selected " + f.name + " (" + (f.size / 1024 / 1024).toFixed(2) + " MB)";
+    renderPreview(f);
+  }
+
+  function openPicker(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    file.value = "";
+    file.click();
+  }
+  browseBtn.addEventListener("click", openPicker);
+  drop.addEventListener("click", (e) => {
+    if (e.target === browseBtn || e.target === file) return;
+    openPicker(e);
+  });
+  drop.addEventListener("dragover", (e) => {
+    e.preventDefault(); drop.classList.add("drag");
+  });
+  drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    drop.classList.remove("drag");
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      setFile(e.dataTransfer.files[0]);
+    }
+  });
+  file.addEventListener("change", () => {
+    if (file.files[0]) setFile(file.files[0]);
+  });
+
+  clearBtn.addEventListener("click", () => {
+    currentFile = null;
+    file.value = "";
+    runBtn.disabled = true;
+    statusEl.textContent = "";
+    previewWrap.innerHTML = '<div class="ph">No file selected.</div>';
+    annot.innerHTML = '<div class="ph">Annotated image will appear here after analysis.</div>';
+    detList.style.display = "none";
+    detList.innerHTML = "";
+    meta.innerHTML = "";
+    setSummary(null);
+  });
+
+  runBtn.addEventListener("click", async () => {
+    if (!currentFile) return;
+    runBtn.disabled = true;
+    statusEl.innerHTML =
+      '<span class="spinner"></span>Analyzing\u2026 first run may download the model (~614 MB).';
+    annot.innerHTML =
+      '<div class="ph"><span class="spinner"></span>Running inference\u2026</div>';
+    detList.style.display = "none";
+    detList.innerHTML = "";
+    meta.innerHTML = "";
+
+    try {
+      const fd = new FormData();
+      fd.append("file", currentFile, currentFile.name);
+      const res = await fetch("/segment", { method: "POST", body: fd });
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error("HTTP " + res.status + ": " + txt);
+      }
+      const data = await res.json();
+      renderResults(data);
+      await refreshHealth();
+    } catch (e) {
+      annot.innerHTML =
+        '<div class="ph">Analysis failed. See the message at the bottom of the page.</div>';
+      showToast(e.message || String(e), true);
+    } finally {
+      runBtn.disabled = false;
+      statusEl.textContent = "";
+    }
+  });
+
+  function renderResults(data) {
+    annot.innerHTML = "";
+    const img = document.createElement("img");
+    img.src = data.annotated_image;
+    img.alt = "Annotated segmentation result";
+    annot.appendChild(img);
+
+    setSummary(data.summary || {});
+
+    detList.innerHTML = "";
+    if (data.detections && data.detections.length) {
+      for (const d of data.detections) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const sw = document.createElement("span");
+        sw.className = "swatch";
+        sw.style.background = COLOR[d.label] || "#6a7280";
+        const lab = document.createElement("div");
+        lab.textContent =
+          d.label + (d.bbox ? " \u00b7 [" + d.bbox.join(", ") + "]" : "");
+        const c = document.createElement("div");
+        c.className = "conf";
+        c.textContent = (d.confidence * 100).toFixed(1) + "%";
+        row.appendChild(sw);
+        row.appendChild(lab);
+        row.appendChild(c);
+        detList.appendChild(row);
+      }
+    } else {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "No detections above the confidence threshold.";
+      detList.appendChild(empty);
+    }
+    detList.style.display = "block";
+
+    const bits = [
+      "Inference: <b>" + data.inference_ms + " ms</b>",
+      "Device: <b>" + data.device + "</b>",
+      "Input: <b>" + data.input_kind + "</b>",
+    ];
+    if (data.is_demo) {
+      bits.push('<span style="color: var(--warn)">demo mode (model not loaded)</span>');
+    }
+    meta.innerHTML = bits.map((b) => "<span>" + b + "</span>").join("");
+  }
+
+  async function refreshHealth() {
+    try {
+      const r = await fetch("/health");
+      const h = await r.json();
+      const dev = $("#badge-device");
+      dev.textContent = h.device || "unknown";
+      dev.className = "value ok";
+
+      const mb = $("#badge-model");
+      if (h.model_loaded) {
+        mb.textContent = "loaded";
+        mb.className = "value ok";
+      } else if (h.model_path_exists) {
+        mb.textContent = "on disk, not loaded";
+        mb.className = "value warn";
+      } else {
+        mb.textContent = "demo (not downloaded)";
+        mb.className = "value warn";
+      }
+    } catch (e) {
+      $("#badge-device").textContent = "unavailable";
+      $("#badge-model").textContent = "unavailable";
+    }
+  }
+  refreshHealth();
+</script>
+</body>
+</html>
